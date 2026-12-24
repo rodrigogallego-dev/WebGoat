@@ -5,7 +5,6 @@
 package org.owasp.webgoat.lessons.jwt;
 
 import static org.hamcrest.Matchers.is;
-import static org.owasp.webgoat.lessons.jwt.JWTRefreshEndpoint.PASSWORD;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,6 +24,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @WithWebGoatUser
 public class JWTRefreshEndpointTest extends LessonTest {
+
+  private static final String PASSWORD = "bm5nhSkxCXZkKRy4";
 
   @BeforeEach
   void setup() {
