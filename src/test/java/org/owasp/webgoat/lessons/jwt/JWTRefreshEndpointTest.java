@@ -10,6 +10,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 import org.hamcrest.CoreMatchers;
@@ -18,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.owasp.webgoat.WithWebGoatUser;
 import org.owasp.webgoat.container.plugins.LessonTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -26,6 +34,28 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 public class JWTRefreshEndpointTest extends LessonTest {
 
   private static final String PASSWORD = "bm5nhSkxCXZkKRy4";
+  private static final String TEST_JWT_SECRET = generateTestSecret();
+
+  private static String generateTestSecret() {
+    byte[] bytes = new byte[48];
+    new SecureRandom().nextBytes(bytes);
+    return Base64.getEncoder().encodeToString(bytes);
+  }
+
+  @DynamicPropertySource
+  static void registerJwtSecret(DynamicPropertyRegistry registry) {
+    registry.add("webgoat.jwt.refresh.secret", () -> TEST_JWT_SECRET);
+  }
+
+  private String expiredTomToken() {
+    Instant now = Instant.now();
+    return Jwts.builder()
+        .setIssuedAt(Date.from(now.minus(Duration.ofDays(10))))
+        .setExpiration(Date.from(now.minus(Duration.ofDays(9))))
+        .addClaims(Map.of("admin", "false", "user", "Tom"))
+        .signWith(SignatureAlgorithm.HS512, TEST_JWT_SECRET)
+        .compact();
+  }
 
   @BeforeEach
   void setup() {
@@ -52,8 +82,7 @@ public class JWTRefreshEndpointTest extends LessonTest {
 
     // Now create a new refresh token for Tom based on Toms old access token and send the refresh
     // token of Jerry
-    String accessTokenTom =
-        "eyJhbGciOiJIUzUxMiJ9.eyJpYXQiOjE1MjYxMzE0MTEsImV4cCI6MTUyNjIxNzgxMSwiYWRtaW4iOiJmYWxzZSIsInVzZXIiOiJUb20ifQ.DCoaq9zQkyDH25EcVWKcdbyVfUL4c9D4jRvsqOqvi9iAd4QuqmKcchfbU8FNzeBNF9tLeFXHZLU4yRkq-bjm7Q";
+    String accessTokenTom = expiredTomToken();
     Map<String, Object> refreshJson = new HashMap<>();
     refreshJson.put("refresh_token", refreshToken);
     result =
@@ -98,8 +127,7 @@ public class JWTRefreshEndpointTest extends LessonTest {
 
   @Test
   void checkoutWithTomsTokenFromAccessLogShouldFail() throws Exception {
-    String accessTokenTom =
-        "eyJhbGciOiJIUzUxMiJ9.eyJpYXQiOjE1MjYxMzE0MTEsImV4cCI6MTUyNjIxNzgxMSwiYWRtaW4iOiJmYWxzZSIsInVzZXIiOiJUb20ifQ.DCoaq9zQkyDH25EcVWKcdbyVfUL4c9D4jRvsqOqvi9iAd4QuqmKcchfbU8FNzeBNF9tLeFXHZLU4yRkq-bjm7Q";
+    String accessTokenTom = expiredTomToken();
     mockMvc
         .perform(
             MockMvcRequestBuilders.post("/JWT/refresh/checkout")

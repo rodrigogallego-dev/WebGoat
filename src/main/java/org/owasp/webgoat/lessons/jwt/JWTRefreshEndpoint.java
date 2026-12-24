@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import org.owasp.webgoat.container.assignments.AssignmentEndpoint;
 import org.owasp.webgoat.container.assignments.AssignmentHints;
 import org.owasp.webgoat.container.assignments.AttackResult;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -48,9 +49,21 @@ public class JWTRefreshEndpoint implements AssignmentEndpoint {
   private static final PasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder();
   private static final String PASSWORD_HASH =
       "$2a$10$XdfcJsEtBP5V8GaEWtkWt.lSmsXEWEEBFDpL0AZpyAHsBC50bNggi";
-  private static final String JWT_PASSWORD = "bm5n3SkxCX4kKRy4";
   private static final SecureRandom SECURE_RANDOM = new SecureRandom();
   private static final List<String> validRefreshTokens = new ArrayList<>();
+
+  private final String jwtSecret;
+
+  public JWTRefreshEndpoint(
+      @Value("${webgoat.jwt.refresh.secret:}") String configuredJwtSecret) {
+    if (configuredJwtSecret != null && !configuredJwtSecret.isBlank()) {
+      this.jwtSecret = configuredJwtSecret;
+    } else {
+      byte[] secretBytes = new byte[48];
+      SECURE_RANDOM.nextBytes(secretBytes);
+      this.jwtSecret = Base64.getEncoder().encodeToString(secretBytes);
+    }
+  }
 
   @PostMapping(
       value = "/JWT/refresh/login",
@@ -78,7 +91,7 @@ public class JWTRefreshEndpoint implements AssignmentEndpoint {
         Jwts.builder()
             .setIssuedAt(new Date(System.currentTimeMillis() + TimeUnit.DAYS.toDays(10)))
             .setClaims(claims)
-            .signWith(io.jsonwebtoken.SignatureAlgorithm.HS512, JWT_PASSWORD)
+            .signWith(io.jsonwebtoken.SignatureAlgorithm.HS512, jwtSecret)
             .compact();
     Map<String, Object> tokenJson = new HashMap<>();
     byte[] randomBytes = new byte[24];
@@ -98,7 +111,7 @@ public class JWTRefreshEndpoint implements AssignmentEndpoint {
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
     try {
-      Jwt jwt = Jwts.parser().setSigningKey(JWT_PASSWORD).parse(token.replace("Bearer ", ""));
+      Jwt jwt = Jwts.parser().setSigningKey(jwtSecret).parse(token.replace("Bearer ", ""));
       Claims claims = (Claims) jwt.getBody();
       String user = (String) claims.get("user");
       if ("Tom".equals(user)) {
@@ -128,7 +141,7 @@ public class JWTRefreshEndpoint implements AssignmentEndpoint {
     String refreshToken;
     try {
       Jwt<Header, Claims> jwt =
-          Jwts.parser().setSigningKey(JWT_PASSWORD).parse(token.replace("Bearer ", ""));
+          Jwts.parser().setSigningKey(jwtSecret).parse(token.replace("Bearer ", ""));
       user = (String) jwt.getBody().get("user");
       refreshToken = (String) json.get("refresh_token");
     } catch (ExpiredJwtException e) {
